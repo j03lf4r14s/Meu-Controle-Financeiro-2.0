@@ -2857,11 +2857,77 @@ document.addEventListener('keydown', event => {
 
 $('#btnExportarJSON').addEventListener('click', exportarJSON);
 $('#btnExportarCSV').addEventListener('click', exportarCSV);
-$('#btnImprimir').addEventListener('click', () => {
+function imprimirRelatorioCompleto(){
   if(!perfilAtivo){ toast('Selecione um perfil primeiro.'); return; }
   if(perfilEstaBloqueado(perfilAtivo)){ toast('Desbloqueie o perfil antes de imprimir.'); return; }
-  window.print();
-});
+
+  const popup = window.open('', '_blank');
+  if(!popup){ toast('Permita pop-ups para gerar o relatório de impressão.'); return; }
+
+  const soma = lista => lista.reduce((total,item)=>total+(Number(item.valor)||0),0);
+  const totalGanhos = soma(ganhos);
+  const contasPagas = despesas.filter(d=>d.pago);
+  const contasPendentes = despesas.filter(d=>!d.pago);
+  const totalPagas = soma(contasPagas);
+  const totalDiarios = soma(gastosDiarios);
+  const totalPendente = soma(contasPendentes);
+  const saldoLivre = Number(baseFundo||0) + totalGanhos - totalPagas - totalDiarios;
+  const hoje = new Date().toLocaleString('pt-BR');
+  const moeda = valor => formatarMoeda(Number(valor)||0);
+  const texto = valor => esc(String(valor ?? '—'));
+  const linhasContas = [...despesas].sort((a,b)=>(a.vencimento||'').localeCompare(b.vencimento||'')).map(d=>{
+    const st=statusDe(d);
+    return `<tr><td>${texto(d.descricao)}</td><td>${formatarData(d.vencimento)}</td><td>${texto(rotuloStatus[st]||st)}</td><td class="num">${moeda(d.valor)}</td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="empty">Nenhuma conta cadastrada.</td></tr>';
+  const linhasGanhos = [...ganhos].sort((a,b)=>(b.data||'').localeCompare(a.data||'')).map(g=>
+    `<tr><td>${formatarData(g.data)}</td><td>${texto(g.descricao)}</td><td class="num">${moeda(g.valor)}</td></tr>`
+  ).join('') || '<tr><td colspan="3" class="empty">Nenhum ganho registrado.</td></tr>';
+  const linhasGastos = [...gastosDiarios].sort((a,b)=>(b.data||'').localeCompare(a.data||'')).map(g=>
+    `<tr><td>${formatarData(g.data)}</td><td>${texto(g.descricao)}</td><td class="num">${moeda(g.valor)}</td></tr>`
+  ).join('') || '<tr><td colspan="3" class="empty">Nenhum gasto diário registrado.</td></tr>';
+
+  popup.document.open();
+  popup.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório financeiro - ${texto(nomePerfilAtivo())}</title>
+  <style>
+    *{box-sizing:border-box}body{font:13px Arial,sans-serif;color:#17212b;margin:26px;line-height:1.4}
+    h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 9px;padding-bottom:6px;border-bottom:2px solid #dbe3e9}
+    p{margin:4px 0;color:#596773}.top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
+    .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+    .card{border:1px solid #d8e0e7;border-radius:9px;padding:12px}.card span{display:block;color:#5c6873;font-size:11px}.card strong{display:block;font-size:17px;margin-top:5px}
+    table{width:100%;border-collapse:collapse;margin:8px 0 18px}th,td{padding:8px 9px;border-bottom:1px solid #e2e7eb;text-align:left;vertical-align:top}
+    th{background:#eef2f5;font-size:11px;text-transform:uppercase}td.num,th.num{text-align:right;white-space:nowrap}.empty{text-align:center;color:#77838d;padding:16px}
+    .note{margin-top:22px;padding:10px;background:#f3f6f8;border-radius:6px;font-size:11px;color:#52606b}
+    @page{size:auto;margin:14mm}
+    @media print{body{margin:0}.card{break-inside:avoid}tr{break-inside:avoid}h2{break-after:avoid}}
+    @media(max-width:600px){body{margin:14px}.cards{grid-template-columns:repeat(2,1fr)}.top{display:block}}
+  </style></head><body>
+  <div class="top"><div><h1>Relatório financeiro completo</h1><p>Perfil: <strong>${texto(nomePerfilAtivo())}</strong></p><p>Gerado em: ${texto(hoje)}</p></div><p>Meu Controle Financeiro 2.0</p></div>
+  <h2>🐖 Saldo, ganhos e gastos — resumo</h2>
+  <div class="cards">
+    <div class="card"><span>Saldo atual / reserva</span><strong>${moeda(baseFundo)}</strong></div>
+    <div class="card"><span>Total de ganhos</span><strong>${moeda(totalGanhos)}</strong></div>
+    <div class="card"><span>Contas pagas</span><strong>${moeda(totalPagas)}</strong></div>
+    <div class="card"><span>Gastos diários</span><strong>${moeda(totalDiarios)}</strong></div>
+    <div class="card"><span>Contas a pagar</span><strong>${moeda(totalPendente)}</strong></div>
+    <div class="card"><span>Saldo livre estimado</span><strong>${moeda(saldoLivre)}</strong></div>
+  </div>
+  <h2>📋 Contas e resumo</h2>
+  <div class="cards">
+    <div class="card"><span>Total de despesas cadastradas</span><strong>${moeda(soma(despesas))}</strong></div>
+    <div class="card"><span>Total pago</span><strong>${moeda(totalPagas)}</strong></div>
+    <div class="card"><span>Total pendente</span><strong>${moeda(totalPendente)}</strong></div>
+  </div>
+  <table><thead><tr><th>Descrição</th><th>Vencimento</th><th>Situação</th><th class="num">Valor</th></tr></thead><tbody>${linhasContas}</tbody></table>
+  <h2>💰 Ganhos / receitas — todos os lançamentos</h2>
+  <table><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th></tr></thead><tbody>${linhasGanhos}</tbody><tfoot><tr><th colspan="2">Total de ganhos</th><th class="num">${moeda(totalGanhos)}</th></tr></tfoot></table>
+  <h2>💸 Gastos diários — todos os lançamentos</h2>
+  <table><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th></tr></thead><tbody>${linhasGastos}</tbody><tfoot><tr><th colspan="2">Total de gastos diários</th><th class="num">${moeda(totalDiarios)}</th></tr></tfoot></table>
+  <div class="note">Relatório gerado com os dados salvos no perfil selecionado. O saldo livre estimado considera saldo atual + ganhos − contas pagas − gastos diários. Contas pendentes são exibidas separadamente e não são descontadas desse cálculo.</div>
+  <script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));<\/script></body></html>`);
+  popup.document.close();
+}
+
+$('#btnImprimir').addEventListener('click', imprimirRelatorioCompleto);
 const inputArquivoJSON = $('#inputArquivoJSON');
 $('#btnImportarJSON').addEventListener('click', () => {
   if(perfilAtivo && perfilEstaBloqueado(perfilAtivo)){ toast('Desbloqueie o perfil antes de importar.'); return; }
