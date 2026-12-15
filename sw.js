@@ -1,5 +1,5 @@
 /* Meu Controle Financeiro 2.0 — cache offline */
-const CACHE_NAME = 'meu-controle-financeiro-v2-shell-2';
+const CACHE_NAME = 'meu-controle-financeiro-v2-shell-3';
 const BASE_URL = self.registration.scope;
 const HOME_URL = new URL('./', BASE_URL).href;
 const INDEX_URL = new URL('./index.html', BASE_URL).href;
