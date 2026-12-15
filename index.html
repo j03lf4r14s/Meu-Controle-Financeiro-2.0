@@ -8,9 +8,60 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Financeiro">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
 <title>Meu Controle Financeiro 2.0 — Gestão inteligente</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+<script>
+/* PDF.js: baixa uma vez e guarda a biblioteca e o worker no armazenamento do aparelho. */
+window.__pdfLibReady = (async function(){
+  const cacheName = 'mcf2-pdfjs-2.16.105';
+  const urls = {
+    library: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js',
+    worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js'
+  };
+  async function getCachedText(url){
+    let response = null;
+    try {
+      if ('caches' in window) {
+        const cache = await caches.open(cacheName);
+        response = await cache.match(url);
+      }
+    } catch(error) { console.warn('Cache PDF indisponível:', error); }
+    if (!response && navigator.onLine) {
+      response = await fetch(url, { mode:'cors', credentials:'omit' });
+      if (!response.ok) throw new Error('Não foi possível baixar a biblioteca de PDF.');
+      try {
+        if ('caches' in window) {
+          const cache = await caches.open(cacheName);
+          await cache.put(url, response.clone());
+        }
+      } catch(error) { console.warn('Não foi possível armazenar PDF.js:', error); }
+    }
+    if (!response) throw new Error('A biblioteca PDF ainda não foi guardada neste aparelho.');
+    return response.text();
+  }
+  try {
+    const [libraryCode, workerCode] = await Promise.all([
+      getCachedText(urls.library),
+      getCachedText(urls.worker)
+    ]);
+    const libraryUrl = URL.createObjectURL(new Blob([libraryCode], {type:'text/javascript'}));
+    await new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = libraryUrl;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Falha ao iniciar a biblioteca PDF.'));
+      document.head.appendChild(script);
+    });
+    window.__pdfWorkerBlobUrl = URL.createObjectURL(new Blob([workerCode], {type:'text/javascript'}));
+    return !!window.pdfjsLib;
+  } catch(error) {
+    console.info('Importação de PDF offline ainda não preparada:', error);
+    return false;
+  }
+})();
+</script>
 <style>
   [hidden] { display: none !important; }
 
@@ -875,6 +926,115 @@ table tbody tr:hover{background:var(--row-hover-bg)}
 .reserva-valor{text-shadow:0 0 18px rgba(16,185,129,.24),0 2px 4px rgba(0,0,0,.25)}
 @media(max-width:640px){.topo h1{font-size:22px;gap:8px}.brand-mark{width:35px;height:35px;flex-basis:35px;border-radius:11px}.brand-version{font-size:9px}}
 
+
+/* ===== FINTECH DASHBOARD ===== */
+.finance-dashboard{margin:0 0 18px;padding:20px;border-radius:20px}
+.finance-dashboard-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+.finance-eyebrow{display:block;color:var(--accent);font-size:9px;font-weight:900;letter-spacing:1.8px;margin-bottom:5px}
+.finance-dashboard-header h2{margin:0 0 4px;font-size:19px;font-weight:850;color:var(--text)}
+.finance-dashboard-header p,.finance-chart-heading p{margin:0;color:var(--muted);font-size:11px}
+.finance-period{flex:0 0 auto;border:1px solid var(--border-glass);border-radius:8px;padding:6px 8px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.7px}
+.finance-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.finance-kpi{min-width:0;padding:13px;border-radius:14px;border:1px solid var(--border-soft);background:rgba(255,255,255,.025);display:flex;flex-direction:column;gap:5px}
+.finance-kpi span{color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.25px}
+.finance-kpi strong{font-size:clamp(16px,2vw,22px);font-weight:900;letter-spacing:-.6px;color:var(--text);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.finance-kpi small{font-size:9px;color:var(--muted);line-height:1.4}
+.finance-kpi:first-child strong{color:var(--valor-green)}
+.finance-kpi:nth-child(2) strong{color:#fbbf24}
+.finance-chart-card{padding:15px;border:1px solid var(--border-soft);border-radius:15px;background:rgba(255,255,255,.018)}
+.finance-chart-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.finance-chart-heading h3,.finance-breakdown-card h3{font-size:12px;margin:0 0 3px;color:var(--text);font-weight:850}
+.finance-legend{display:flex;flex-wrap:wrap;gap:10px;color:var(--muted);font-size:9px}
+.finance-legend span{display:flex;align-items:center;gap:5px}
+.finance-legend i{width:8px;height:8px;border-radius:3px;display:inline-block}
+.legend-income{background:#34d399}.legend-expense{background:#60a5fa}
+.finance-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;min-height:150px;align-items:end}
+.finance-month{display:flex;flex-direction:column;align-items:center;min-width:0;gap:7px}
+.finance-month-bars{height:112px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:5px;padding:0 2px;border-bottom:1px solid var(--border-glass);background:repeating-linear-gradient(to top,transparent 0,transparent 27px,var(--border-soft) 28px)}
+.finance-bar{width:min(30%,18px);min-height:3px;border-radius:5px 5px 2px 2px;position:relative;transition:height .25s ease}
+.finance-bar.income{background:linear-gradient(180deg,#6ee7b7,#059669)}
+.finance-bar.expense{background:linear-gradient(180deg,#93c5fd,#2563eb)}
+.finance-month-label{font-size:9px;color:var(--muted);font-weight:750;text-transform:capitalize;white-space:nowrap}
+.finance-month-values{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:8px;color:var(--muted);font-variant-numeric:tabular-nums}
+.finance-bottom-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:10px;margin-top:12px}
+.finance-balance-card,.finance-breakdown-card{padding:14px;border-radius:14px;border:1px solid var(--border-soft);background:rgba(255,255,255,.02);min-width:0}
+.finance-balance-card{display:flex;flex-direction:column;gap:7px}
+.finance-balance-card span{font-size:10px;color:var(--muted);font-weight:750}
+.finance-balance-card strong{font-size:clamp(18px,2.4vw,25px);color:var(--valor-green);letter-spacing:-.6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.finance-balance-card strong.negative{color:#fca5a5}
+.finance-balance-card small{font-size:9px;line-height:1.5;color:var(--muted)}
+.finance-breakdown-card h3{margin-bottom:13px}
+.finance-breakdown-row{margin-bottom:10px}
+.finance-breakdown-label{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:10px;color:var(--muted)}
+.finance-breakdown-label strong{color:var(--text);font-variant-numeric:tabular-nums}
+.finance-breakdown-track{height:6px;border-radius:20px;background:var(--border-soft);overflow:hidden}
+.finance-breakdown-fill{height:100%;border-radius:20px;min-width:0}
+.finance-breakdown-fill.income{background:linear-gradient(90deg,#059669,#6ee7b7)}
+.finance-breakdown-fill.paid{background:linear-gradient(90deg,#2563eb,#93c5fd)}
+.finance-breakdown-fill.daily{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.finance-note{margin:12px 0 0;color:var(--muted);font-size:9px;line-height:1.5}
+.finance-pending-line{display:flex;justify-content:space-between;gap:10px;padding-top:10px;margin-top:9px;border-top:1px solid var(--border-soft);font-size:11px;color:var(--muted)}
+.finance-pending-line strong{color:#fbbf24;font-variant-numeric:tabular-nums}
+
+/* ===== PWA / INSTALAÇÃO / ESTADO OFFLINE ===== */
+.pwa-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 16px;padding:12px 14px;border-radius:16px;border:1px solid var(--border-glass);background:var(--glass-bg);box-shadow:0 8px 24px rgba(2,12,27,.08),inset 0 1px rgba(255,255,255,.035);backdrop-filter:blur(14px) saturate(130%);-webkit-backdrop-filter:blur(14px) saturate(130%)}
+.pwa-strip-info{display:flex;align-items:center;gap:11px;min-width:0}
+.pwa-connection-dot{width:10px;height:10px;flex:0 0 10px;border-radius:50%;background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.12),0 0 13px rgba(52,211,153,.35)}
+.pwa-connection-dot.offline{background:#fbbf24;box-shadow:0 0 0 4px rgba(251,191,36,.12),0 0 13px rgba(251,191,36,.25)}
+.pwa-strip-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pwa-strip-copy strong{font-size:12px;color:var(--text);font-weight:800}
+.pwa-strip-copy small{font-size:11px;color:var(--muted);line-height:1.45}
+.pwa-install-button{flex:0 0 auto;white-space:nowrap;padding:10px 14px;min-height:42px;font-size:12px}
+.pwa-install-button[hidden]{display:none!important}
+
+/* ===== AJUSTES PARA TELAS MENORES ===== */
+@media(max-width:900px){
+  .finance-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .pwa-strip{align-items:stretch;flex-direction:column;gap:10px;padding:12px}
+  .pwa-install-button{width:100%;min-height:46px}
+  .finance-dashboard{padding:14px}
+  .finance-dashboard-header{gap:8px}
+  .finance-dashboard-header h2{font-size:17px}
+  .finance-period{font-size:8px;padding:5px 6px}
+  .finance-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .finance-kpi{padding:11px}
+  .finance-kpi:last-child{grid-column:1/-1}
+  .finance-kpi strong{font-size:18px}
+  .finance-chart-card{padding:11px}
+  .finance-chart{gap:3px;min-height:137px}
+  .finance-month-bars{height:98px;gap:3px}
+  .finance-month-label{font-size:8px}
+  .finance-month-values{font-size:7px}
+  .finance-chart-heading{align-items:flex-start;flex-direction:column}
+  .finance-bottom-grid{grid-template-columns:1fr}
+  .resumo{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .card{min-width:0;padding:12px}
+  .card .rotulo{font-size:9px;letter-spacing:.55px}
+  .card .valor{font-size:clamp(15px,4.1vw,19px);letter-spacing:-.45px;overflow-wrap:anywhere}
+  .card .detalhe{font-size:10px}
+  .toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .toolbar .btn{min-width:0;width:100%;padding:10px 5px;font-size:11px}
+  .perfis-bar{padding:8px;gap:6px}
+  .painel{padding:14px}
+  .filtros label{min-width:0}
+  .filtros input,.filtros select{width:100%;min-width:0}
+  .bottom-nav{padding-bottom:calc(4px + var(--safe-bottom));min-height:calc(var(--bottom-nav-h) + var(--safe-bottom))}
+  .bottom-nav-item{min-height:56px}
+  input,select,textarea{font-size:16px!important}
+}
+@media(max-width:380px){
+  .card .valor{font-size:15px}
+  .topo{gap:8px}
+  .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .finance-period{display:none}
+  .finance-month-values{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
 </style>
 </head>
 <body>
@@ -904,6 +1064,17 @@ table tbody tr:hover{background:var(--row-hover-bg)}
       <input type="file" id="inputArquivoPDF" accept=".pdf,application/pdf" style="display:none">
     </div>
   </header>
+
+  <section class="pwa-strip no-print" id="pwaStrip" aria-live="polite">
+    <div class="pwa-strip-info">
+      <span class="pwa-connection-dot" id="pwaConnectionDot" aria-hidden="true"></span>
+      <div class="pwa-strip-copy">
+        <strong id="pwaStateTitle">Seus dados ficam salvos neste dispositivo</strong>
+        <small id="pwaStateDetail">Instale o aplicativo para abrir pela tela inicial e usar mesmo sem internet.</small>
+      </div>
+    </div>
+    <button class="btn btn-primary pwa-install-button" id="btnInstalarPWA" type="button">＋ Como instalar</button>
+  </section>
 
   <section class="perfis-bar no-print">
     <div class="perfis-lista" id="perfisLista"></div>
@@ -947,6 +1118,64 @@ table tbody tr:hover{background:var(--row-hover-bg)}
           <div class="rotulo">Atrasado</div>
           <div class="valor vermelho" id="totalAtrasado">R$ 0,00</div>
           <div class="detalhe" id="totalAtrasadoDetalhe">—</div>
+        </div>
+      </section>
+
+
+      <section class="finance-dashboard glass-pane" id="financeDashboard" aria-labelledby="financeTitle">
+        <div class="finance-dashboard-header">
+          <div>
+            <span class="finance-eyebrow">ANÁLISE DO SEU DINHEIRO</span>
+            <h2 id="financeTitle">Visão financeira</h2>
+            <p>Entradas, saídas e evolução dos últimos seis meses.</p>
+          </div>
+          <span class="finance-period">ÚLTIMOS 6 MESES</span>
+        </div>
+        <div class="finance-kpis">
+          <article class="finance-kpi">
+            <span>Receitas recebidas</span>
+            <strong id="financeReceitas">R$ 0,00</strong>
+            <small id="financeReceitasDetalhe">Últimos seis meses</small>
+          </article>
+          <article class="finance-kpi">
+            <span>Saídas registradas</span>
+            <strong id="financeSaidas">R$ 0,00</strong>
+            <small id="financeSaidasDetalhe">Contas pagas + gastos diários</small>
+          </article>
+          <article class="finance-kpi">
+            <span>Resultado do período</span>
+            <strong id="financeResultado">R$ 0,00</strong>
+            <small id="financeResultadoDetalhe">Receitas menos saídas</small>
+          </article>
+        </div>
+        <div class="finance-chart-card">
+          <div class="finance-chart-heading">
+            <div>
+              <h3>Entradas x saídas</h3>
+              <p>Comparativo mês a mês</p>
+            </div>
+            <div class="finance-legend">
+              <span><i class="legend-income"></i> Entradas</span>
+              <span><i class="legend-expense"></i> Saídas</span>
+            </div>
+          </div>
+          <div class="finance-chart" id="financeChart" role="img" aria-label="Gráfico de receitas e despesas dos últimos seis meses"></div>
+        </div>
+        <div class="finance-bottom-grid">
+          <div class="finance-balance-card">
+            <span>Saldo livre estimado</span>
+            <strong id="financeSaldoLivre">R$ 0,00</strong>
+            <small>Reserva base + receitas − contas pagas − gastos diários</small>
+          </div>
+          <div class="finance-breakdown-card">
+            <h3>Composição das movimentações</h3>
+            <div id="financeBreakdown"></div>
+          </div>
+        </div>
+        <p class="finance-note">As contas pagas são agrupadas pelo mês do vencimento, pois o cadastro atual não registra a data efetiva do pagamento. Contas pendentes são apresentadas separadamente.</p>
+        <div class="finance-pending-line">
+          <span>Contas ainda em aberto</span>
+          <strong id="financePendentes">R$ 0,00</strong>
         </div>
       </section>
 
@@ -1228,7 +1457,7 @@ function aplicarTema(tema){
   document.documentElement.setAttribute('data-theme', tema);
   try{ localStorage.setItem(THEME_KEY, tema); }catch(e){}
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if(metaTheme) metaTheme.setAttribute('content', tema === 'dark' ? '#000000' : '#eef2f8');
+  if(metaTheme) metaTheme.setAttribute('content', tema === 'dark' ? '#071426' : '#eef3f8');
   if(tema === 'dark'){ btnTema.textContent = '☀️'; btnTema.title = 'Mudar para tema claro'; }
   else { btnTema.textContent = '🌙'; btnTema.title = 'Mudar para tema escuro'; }
 }
@@ -1496,6 +1725,88 @@ function salvarReserva(){
   catch(e){ toast('Erro ao salvar reserva'); }
 }
 
+
+function renderFinanceiro(){
+  const elReceitas = document.getElementById('financeReceitas');
+  if(!elReceitas) return;
+
+  const soma = lista => lista.reduce((total, item) => total + (Number(item.valor) || 0), 0);
+  const hoje = new Date();
+  const meses = [];
+  for(let offset = 5; offset >= 0; offset--){
+    const d = new Date(hoje.getFullYear(), hoje.getMonth() - offset, 1);
+    const chave = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const label = d.toLocaleDateString('pt-BR', {month:'short'}).replace('.','');
+    const receitasMes = ganhos.filter(g => g.data && g.data.slice(0,7) === chave);
+    const contasMes = despesas.filter(x => x.pago && x.vencimento && x.vencimento.slice(0,7) === chave);
+    const gastosMes = gastosDiarios.filter(g => g.data && g.data.slice(0,7) === chave);
+    meses.push({
+      chave, label,
+      receitas:soma(receitasMes),
+      contas:soma(contasMes),
+      gastos:soma(gastosMes),
+      qtdReceitas:receitasMes.length,
+      qtdContas:contasMes.length,
+      qtdGastos:gastosMes.length
+    });
+  }
+
+  const totalReceitas = soma(ganhos);
+  const totalContasPagas = soma(despesas.filter(d => d.pago));
+  const totalGastosDiarios = soma(gastosDiarios);
+  const totalSaidas = totalContasPagas + totalGastosDiarios;
+  const saldoLivre = baseFundo + totalReceitas - totalSaidas;
+  const totalPendentes = soma(despesas.filter(d => !d.pago));
+  const totalReceitasPeriodo = soma(meses.map(m => ({valor:m.receitas})));
+  const totalSaidasPeriodo = soma(meses.map(m => ({valor:m.contas + m.gastos})));
+  const resultadoPeriodo = totalReceitasPeriodo - totalSaidasPeriodo;
+
+  const fmt = valor => formatarMoeda(valor);
+  elReceitas.textContent = fmt(totalReceitasPeriodo);
+  document.getElementById('financeSaidas').textContent = fmt(totalSaidasPeriodo);
+  document.getElementById('financeResultado').textContent = fmt(resultadoPeriodo);
+  document.getElementById('financeReceitasDetalhe').textContent = `${meses.reduce((n,m)=>n+m.qtdReceitas,0)} lançamento(s) no período`;
+  document.getElementById('financeSaidasDetalhe').textContent = `${meses.reduce((n,m)=>n+m.qtdContas+m.qtdGastos,0)} saída(s) no período`;
+  document.getElementById('financeResultadoDetalhe').textContent = resultadoPeriodo >= 0 ? 'Resultado positivo no período' : 'Saídas acima das receitas';
+  const elResultado = document.getElementById('financeResultado');
+  elResultado.classList.toggle('negative', resultadoPeriodo < 0);
+
+  const maiorValor = Math.max(1, ...meses.flatMap(m => [m.receitas, m.contas + m.gastos]));
+  const chart = document.getElementById('financeChart');
+  chart.innerHTML = meses.map(m => {
+    const saidas = m.contas + m.gastos;
+    const alturaReceita = m.receitas > 0 ? Math.max(4, (m.receitas / maiorValor) * 100) : 2;
+    const alturaSaida = saidas > 0 ? Math.max(4, (saidas / maiorValor) * 100) : 2;
+    return `<div class="finance-month" title="${m.label}: entradas ${fmt(m.receitas)}; saídas ${fmt(saidas)}">
+      <div class="finance-month-bars">
+        <div class="finance-bar income" style="height:${alturaReceita}%"></div>
+        <div class="finance-bar expense" style="height:${alturaSaida}%"></div>
+      </div>
+      <span class="finance-month-label">${m.label}</span>
+      <span class="finance-month-values"><span>+${fmt(m.receitas)}</span><span>−${fmt(saidas)}</span></span>
+    </div>`;
+  }).join('');
+
+  const saldoEl = document.getElementById('financeSaldoLivre');
+  saldoEl.textContent = fmt(saldoLivre);
+  saldoEl.classList.toggle('negative', saldoLivre < 0);
+  document.getElementById('financePendentes').textContent = fmt(totalPendentes);
+
+  const maxComposicao = Math.max(1, totalReceitas, totalContasPagas, totalGastosDiarios);
+  const breakdown = [
+    {label:'Receitas registradas',value:totalReceitas,type:'income'},
+    {label:'Contas pagas',value:totalContasPagas,type:'paid'},
+    {label:'Gastos diários',value:totalGastosDiarios,type:'daily'}
+  ];
+  document.getElementById('financeBreakdown').innerHTML = breakdown.map(item => {
+    const width = item.value > 0 ? Math.max(2, (item.value / maxComposicao) * 100) : 0;
+    return `<div class="finance-breakdown-row">
+      <div class="finance-breakdown-label"><span>${item.label}</span><strong>${fmt(item.value)}</strong></div>
+      <div class="finance-breakdown-track"><div class="finance-breakdown-fill ${item.type}" style="width:${width}%"></div></div>
+    </div>`;
+  }).join('');
+}
+
 function renderReserva(){
   const elSaldo = document.getElementById('reservaValor');
   const elGanho = document.getElementById('reservaTotalGanho');
@@ -1525,6 +1836,7 @@ function renderReserva(){
     elLivre.textContent = formatarMoeda(saldoLivre);
     if(saldoLivre < 0) containerLivre.classList.add('negativo'); else containerLivre.classList.remove('negativo');
   }
+  renderFinanceiro();
 }
 
 function renderPerfis(){
@@ -2195,9 +2507,16 @@ async function importarPDF(arquivo){
   if(perfilEstaBloqueado(perfilAtivo)) return toast('Desbloqueie o perfil antes de importar.');
   if(!arquivo || !arquivo.name.toLowerCase().endsWith('.pdf')) return toast('Selecione um PDF válido.');
   try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    if(window.__pdfLibReady){
+      const bibliotecaPronta = await window.__pdfLibReady;
+      if(!bibliotecaPronta || !window.pdfjsLib){
+        return toast('Para importar PDFs offline, abra o aplicativo uma vez com internet para guardar a biblioteca no celular.', 5000);
+      }
+    }
+    if(!window.pdfjsLib) return toast('Biblioteca PDF indisponível neste dispositivo.', 4000);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = window.__pdfWorkerBlobUrl || 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
     const arrayBuffer = await arquivo.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     let textoCompleto = '';
     for(let i = 1; i <= pdf.numPages; i++){
       const page = await pdf.getPage(i);
@@ -2414,5 +2733,101 @@ buscaInput.addEventListener('input', renderTabela);
   if(perfilEstaBloqueado(perfilAtivo)) setTimeout(() => abrirLoginModal(perfilAtivo), 200);
 })();
 </script>
+
+<script>
+/* ===== PWA: INSTALAÇÃO, CACHE OFFLINE E ESTADO DA CONEXÃO ===== */
+(function(){
+  const btn = document.getElementById('btnInstalarPWA');
+  const title = document.getElementById('pwaStateTitle');
+  const detail = document.getElementById('pwaStateDetail');
+  const dot = document.getElementById('pwaConnectionDot');
+  let installPrompt = null;
+
+  function instalado(){
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+  function atualizarConexao(){
+    const offline = !navigator.onLine;
+    if(dot) dot.classList.toggle('offline', offline);
+    if(title && !instalado()) title.textContent = offline
+      ? 'Modo offline ativado — dados continuam neste aparelho'
+      : 'Seus dados ficam salvos neste dispositivo';
+    if(detail) detail.textContent = offline
+      ? 'Sem internet. Contas, ganhos, gastos e saldo continuam disponíveis.'
+      : 'Instale o app na tela inicial. Depois da primeira abertura, ele funciona sem internet.';
+  }
+  function atualizarBotao(){
+    if(!btn) return;
+    if(instalado()){
+      btn.hidden = true;
+      if(title) title.textContent = navigator.onLine
+        ? 'Aplicativo instalado neste dispositivo'
+        : 'Aplicativo instalado — funcionando offline';
+      return;
+    }
+    btn.hidden = false;
+    btn.textContent = installPrompt ? '↓ Instalar aplicativo' : '＋ Como instalar';
+  }
+
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    installPrompt = event;
+    atualizarBotao();
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    atualizarBotao();
+    atualizarConexao();
+  });
+  window.addEventListener('online', atualizarConexao);
+  window.addEventListener('offline', atualizarConexao);
+
+  if(btn){
+    btn.addEventListener('click', async () => {
+      if(installPrompt){
+        const prompt = installPrompt;
+        installPrompt = null;
+        try{
+          await prompt.prompt();
+          const escolha = await prompt.userChoice;
+          toast(escolha && escolha.outcome === 'accepted'
+            ? 'Instalação iniciada. Procure o app na tela inicial.'
+            : 'Instalação não concluída. Você pode tentar novamente pelo navegador.');
+        }catch(error){ toast('Não foi possível abrir a instalação. Use o menu do navegador.'); }
+        atualizarBotao();
+        return;
+      }
+      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      alert(ios
+        ? 'Como instalar no iPhone/iPad:\n\n1. Abra este site no Safari.\n2. Toque em Compartilhar.\n3. Escolha “Adicionar à Tela de Início”.\n4. Confirme em Adicionar.'
+        : 'Como instalar no Android ou computador:\n\n1. Abra este site no Chrome ou Edge.\n2. Abra o menu do navegador (⋮).\n3. Escolha “Instalar app” ou “Adicionar à tela inicial”.\n4. Confirme.\n\nDepois da primeira abertura com internet, o app poderá funcionar offline.');
+    });
+  }
+
+  async function solicitarArmazenamentoPersistente(){
+    try{
+      if(navigator.storage && navigator.storage.persist){
+        const persistente = await navigator.storage.persist();
+        console.info(persistente
+          ? 'O navegador autorizou armazenamento persistente.'
+          : 'O armazenamento local continua sujeito às regras do navegador.');
+      }
+    }catch(error){ console.info('Não foi possível solicitar armazenamento persistente.', error); }
+  }
+
+  if('serviceWorker' in navigator && location.protocol === 'https:'){
+    window.addEventListener('load', async () => {
+      try{
+        await navigator.serviceWorker.register('./sw.js', {scope:'./'});
+      }catch(error){ console.warn('Não foi possível ativar o modo offline.', error); }
+    }, {once:true});
+  }
+
+  solicitarArmazenamentoPersistente();
+  atualizarConexao();
+  atualizarBotao();
+})();
+</script>
+
 </body>
 </html>
